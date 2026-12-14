@@ -1,10 +1,30 @@
 # orderflow-db-lab
 
-Cloud-ready custom order &amp; inventory engine with an embedded database performance lab (indexing, cursor pagination &amp; concurrency benchmarks).
+Cloud-ready custom order & inventory engine with an embedded database performance lab (indexing, cursor pagination & concurrency benchmarks).
 
 Motor de gestão de pedidos sob encomenda e estoque, com um laboratório que mede no PostgreSQL real o efeito de índices, paginação por cursor e locks de concorrência.
 
-**Demo:** https://orderflow-db-lab-e6b1e.web.app (sem API publicada, abre em modo demonstração; o laboratório mostra os resultados medidos)
+**Demo:** https://orderflow-db-lab-e6b1e.web.app
+
+## Status
+
+Projeto concluído.
+
+| Parte | Onde roda | Situação |
+| --- | --- | --- |
+| Site (pedidos, estoque, laboratório) | Firebase Hosting | Publicado, com headers de segurança conferidos no ar |
+| API + PostgreSQL | Docker Compose, na máquina de quem clona | Completos e testados; não publicados, por decisão de projeto |
+
+No endereço da demo, o site abre em **modo demonstração**: as mesmas regras de negócio rodam no navegador, com dados de exemplo salvos no `localStorage`. O laboratório mostra os resultados medidos no PostgreSQL real. Para usar o **modo API**, com os dados gravados no PostgreSQL, clone o repositório e siga [Como rodar localmente](#como-rodar-localmente).
+
+**Por que o backend não é publicado:** o objetivo é que qualquer pessoa clone e rode o sistema completo com um `docker compose up`, sem depender de um servidor ou banco pago. Assim também não há uma API pública sem autenticação exposta na internet. Se quiser publicar o backend no seu fork, veja [Se quiser publicar o backend](#se-quiser-publicar-o-backend).
+
+### O que foi verificado
+
+- **Testes automatizados:** 18 testes passando (`npm test`), incluindo concorrência real contra o PostgreSQL 17. Com o `FOR UPDATE` removido, o teste de concorrência falha, o que comprova que é o lock que impede a venda duplicada.
+- **Laboratório:** todos os números vêm de execuções reais dos scripts (26/11/2026). Nenhum valor foi digitado à mão.
+- **Site publicado:** a resposta HTTP traz `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` e `Referrer-Policy` (conferido com `curl -I` em 27/11/2026).
+- **Uso pelas telas:** fluxo completo (criar pedido, iniciar preparo, baixa do estoque, extrato, aviso de estoque insuficiente) conferido no modo demonstração, no site publicado, e no modo API, na máquina local.
 
 ## O que o projeto resolve
 
@@ -110,7 +130,11 @@ Ajuste `-U` e `-d` se mudou `PGUSER` ou `PGDATABASE`. Para mudar a quantidade, a
 firebase emulators:start --only hosting --project demo-orderflow
 ```
 
-Abra <http://localhost:5000>. Com a API no ar, a faixa verde diz "Conectado à API". Pare a API (`docker compose stop api`) e recarregue: a página entra em modo demonstração.
+Abra <http://localhost:5000> (o terminal mostra `127.0.0.1:5000`, que é o mesmo endereço). Com a API no ar, a faixa verde diz "Conectado à API". Pare a API (`docker compose stop api`) e recarregue: a página entra em modo demonstração.
+
+Tudo roda na sua máquina: o emulador serve a pasta `public/`, e a página chama a API em `localhost:3000`. Não é preciso criar projeto nem mudar nada no console do Firebase. O prefixo `demo-` em `demo-orderflow` faz a CLI tratar o projeto como fictício, sem acesso à nuvem.
+
+Para desligar: `Ctrl+C` no emulador e `docker compose stop`, que mantém os dados. `docker compose down -v` apaga o volume do banco.
 
 ### 5. Testes
 
@@ -166,7 +190,9 @@ Os resultados substituem os arquivos em `public/db-lab/results/` (JSON) e `publi
 
 ## Como publicar o frontend (Firebase Hosting, plano Spark)
 
-Sem backend publicado, o site entra em modo demonstração, e o laboratório mostra os resultados já gravados.
+Este repositório está publicado em https://orderflow-db-lab-e6b1e.web.app. Para publicar a sua cópia, siga os passos abaixo. Sem backend publicado, o site entra em modo demonstração, e o laboratório mostra os resultados já gravados.
+
+> **Em um fork:** o `.firebaserc` aponta para o projeto deste repositório, e um deploy com ele falha por falta de permissão. Rode `firebase use --add` (passo 2) para ligar a pasta ao seu próprio projeto.
 
 ### 1. Entrar e criar o projeto
 
@@ -174,7 +200,7 @@ Sem backend publicado, o site entra em modo demonstração, e o laboratório mos
 firebase login
 ```
 
-Crie um projeto em <https://console.firebase.google.com> (o plano Spark é gratuito).
+Crie um projeto em <https://console.firebase.google.com> (o plano Spark é gratuito). Não é preciso registrar um app da Web nem configurar regras: o site não usa o SDK do Firebase, só o Hosting.
 
 ### 2. Ligar a pasta ao projeto
 
@@ -220,9 +246,11 @@ curl.exe -I https://SEU-PROJETO.web.app
 
 Devem aparecer `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` e `Referrer-Policy`. O emulador local no Windows não aplica esses headers, por isso a conferência é feita no site publicado.
 
-## Quando publicar o backend: onde colocar a URL da API
+## Se quiser publicar o backend
 
-São três lugares:
+O Firebase Hosting serve apenas arquivos estáticos, por isso a API e o PostgreSQL precisariam de outro serviço: um que rode o contêiner do `backend/Dockerfile` e um PostgreSQL gerenciado. Antes disso, acrescente autenticação (veja o último item abaixo).
+
+A URL da API precisa ser colocada em três lugares:
 
 1. **[public/config.js, linha 5](public/config.js#L5):** troque `''` pela URL HTTPS da API, sem barra no final:
    ```js
@@ -270,9 +298,19 @@ firebase.json            hospedagem e headers de segurança
 .env.example             modelo das variáveis de ambiente
 ```
 
+## Histórico do desenvolvimento
+
+| Etapa | Entrega |
+| --- | --- |
+| 1 | Estrutura, schema PostgreSQL com restrições, índices, Docker Compose e seed determinístico |
+| 2 | API de pedidos e insumos, baixa transacional com `FOR UPDATE`, health checks, logs JSON e testes de concorrência |
+| 3 | Telas de pedidos e estoque com modo API e modo demonstração, CSP sem `unsafe-inline` |
+| 4 | Laboratório: paginação, índices e concorrência medidos, com gráficos e planos `EXPLAIN ANALYZE` |
+| 5 | Documentação e publicação no Firebase Hosting, com headers de segurança conferidos |
+
 ## Limitações conhecidas
 
-- A API não tem autenticação nem controle de acesso.
+- A API não tem autenticação nem controle de acesso. Ela foi feita para rodar localmente; veja [Status](#status).
 - No modo demonstração, os dados ficam só no navegador de quem acessa.
 - Os tempos do laboratório dependem da máquina e do momento; compare proporções.
 - O emulador do Firebase no Windows não envia os headers configurados.
